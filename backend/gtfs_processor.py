@@ -1,3 +1,9 @@
+import hashlib
+import shutil
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import PurePosixPath
 from pathlib import Path
 import pandas as pd
 
@@ -9,6 +15,132 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 GTFS_FOLDER = PROJECT_ROOT / "Tests_Run_on_Data" / "google_transit"
 
+
+# --------------------------------------------------
+# GTFS feed download configuration
+# --------------------------------------------------
+
+GTFS_URL = "https://gtfs-static.translink.ca/gtfs/google_transit.zip"
+
+FEED_HASH_FILE = PROJECT_ROOT / ".gtfs_feed_sha256"
+REQUIRED_FILES = {
+    "routes.txt",
+    "trips.txt",
+    "stop_times.txt",
+    "stops.txt",
+    "calendar.txt",
+    "calendar_dates.txt"
+}
+
+
+def download_latest_gtfs(force=False):
+    """Download, validate and safely install the latest GTFS feed."""
+
+    print("Checking TransLink GTFS feed...")
+
+    request = urllib.request.Request(
+        GTFS_URL,
+        headers={"User-Agent": "TransLink-Transit-Intelligence/1.0"}
+    )
+
+    with urllib.request.urlopen(request, timeout=120) as response:
+        feed_data = response.read()
+
+    new_hash = hashlib.sha256(feed_data).hexdigest()
+
+    if (
+        not force
+        and FEED_HASH_FILE.exists()
+        and FEED_HASH_FILE.read_text().strip() == new_hash
+        and GTFS_FOLDER.exists()
+    ):
+        print("Feed unchanged.")
+        return {"status": "unchanged"}
+
+    with tempfile.TemporaryDirectory(dir=PROJECT_ROOT) as temp:
+        temp_path = Path(temp)
+        zip_path = temp_path / "feed.zip"
+        staging = temp_path / "google_transit"
+
+        zip_path.write_bytes(feed_data)
+        staging.mkdir()
+
+        with zipfile.ZipFile(zip_path) as archive:
+            names = archive.namelist()
+
+            for name in names:
+                member = PurePosixPath(name)
+
+                if member.is_absolute() or ".." in member.parts:
+                    raise ValueError("Unsafe path in GTFS archive.")
+
+            root_files = {
+                PurePosixPath(name).name
+                for name in names
+                if len(PurePosixPath(name).parts) == 1
+            }
+
+            missing = REQUIRED_FILES - root_files
+
+            if missing:
+                raise ValueError(f"Missing GTFS files: {missing}")
+
+            archive.extractall(staging)
+
+        required_columns = {
+            "routes.txt": ["route_id", "route_short_name"],
+            "trips.txt": ["route_id", "trip_id", "service_id"],
+            "stop_times.txt": [
+                "trip_id", "arrival_time", "departure_time",
+                "stop_id", "stop_sequence"
+            ],
+            "stops.txt": ["stop_id", "stop_name"],
+            "calendar.txt": [
+    "service_id", "monday", "tuesday", "wednesday",
+    "thursday", "friday", "saturday", "sunday"
+],
+"calendar_dates.txt": [
+    "service_id",
+    "date",
+    "exception_type"
+]
+        }
+
+        for filename, columns in required_columns.items():
+            sample = pd.read_csv(staging / filename, nrows=1)
+
+            missing_columns = set(columns) - set(sample.columns)
+
+            if missing_columns or sample.empty:
+                raise ValueError(
+                    f"Invalid {filename}: {missing_columns}"
+                )
+
+        backup = PROJECT_ROOT / ".google_transit_backup"
+
+        if backup.exists():
+            shutil.rmtree(backup)
+
+        if GTFS_FOLDER.exists():
+            GTFS_FOLDER.rename(backup)
+
+        try:
+            staging.rename(GTFS_FOLDER)
+        except Exception:
+            if backup.exists():
+                backup.rename(GTFS_FOLDER)
+            raise
+
+        if backup.exists():
+            shutil.rmtree(backup)
+
+    temp_hash = FEED_HASH_FILE.with_suffix(".tmp")
+    temp_hash.write_text(new_hash)
+    temp_hash.replace(FEED_HASH_FILE)
+
+    print("GTFS feed successfully updated.")
+
+    return {"status": "updated"}
 
 # --------------------------------------------------
 # Load GTFS data

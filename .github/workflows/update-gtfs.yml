@@ -1,0 +1,46 @@
+
+name: Weekly TransLink GTFS Update
+
+on:
+  schedule:
+    - cron: "0 10 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-gtfs:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Restore GTFS feed hash
+        uses: actions/cache/restore@v4
+        with:
+          path: .gtfs_feed_sha256
+          key: gtfs-hash-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            gtfs-hash-${{ runner.os }}-
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download and import latest GTFS feed
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python -m backend.update_gtfs
+
+      - name: Save GTFS feed hash
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: .gtfs_feed_sha256
+          key: gtfs-hash-${{ runner.os }}-${{ github.run_id }}
