@@ -267,6 +267,7 @@ def get_route_stops_api(route):
 # Calculate route frequency
 # --------------------------------------------------
 @app.route("/api/routes/<route>/frequency")
+
 def route_frequency(route):
 
     stop_id = request.args.get("stop_id")
@@ -275,31 +276,22 @@ def route_frequency(route):
     mode = request.args.get("mode")
     start_time = request.args.get("start")
     end_time = request.args.get("end")
+    service_date = request.args.get("date") or None
 
     if stop_id is None:
-        return jsonify({
-            "error": "stop_id is required"
-        }), 400
+        return jsonify({"error": "stop_id is required"}), 400
 
-    if day is None:
-        return jsonify({
-            "error": "day is required"
-        }), 400
+    if day is None and service_date is None:
+        return jsonify({"error": "day or date is required"}), 400
 
     if direction is None:
-        return jsonify({
-            "error": "direction is required"
-        }), 400
+        return jsonify({"error": "direction is required"}), 400
 
     if mode is None:
-        return jsonify({
-            "error": "mode is required"
-        }), 400
+        return jsonify({"error": "mode is required"}), 400
 
-    # Load routes from PostgreSQL
     route_list = load_routes()
 
-    # Find visible route number, e.g. 401
     route_data = route_list[
         route_list["route_short_name"].astype(str).str.strip()
         == str(route).strip()
@@ -310,15 +302,10 @@ def route_frequency(route):
             "error": f"Route {route} not found"
         }), 404
 
-    # Get actual GTFS route_id
-    route_id = str(
-        route_data.iloc[0]["route_id"]
-    )
+    route_id = str(route_data.iloc[0]["route_id"])
 
-    # Load trips from PostgreSQL
     route_trips = load_route_trips(route_id)
 
-    # Filter selected direction
     direction_trips = route_trips[
         route_trips["direction_id"].astype(str)
         == str(direction)
@@ -326,16 +313,11 @@ def route_frequency(route):
 
     if direction_trips.empty:
         return jsonify({
-            "error": (
-                f"Direction {direction} "
-                f"not found for route {route}"
-            )
+            "error": f"Direction {direction} not found for route {route}"
         }), 404
 
-    # Load stop times from PostgreSQL
     route_stop_times = load_route_stop_times(route_id)
 
-    # Keep only trips for selected direction
     direction_stop_times = route_stop_times[
         route_stop_times["trip_id"].isin(
             direction_trips["trip_id"]
@@ -349,7 +331,6 @@ def route_frequency(route):
         .unique()
     )
 
-    # Validate selected stop
     if str(stop_id).strip() not in direction_stop_ids:
         return jsonify({
             "error": (
@@ -359,16 +340,18 @@ def route_frequency(route):
         }), 400
 
     try:
+
         frequency = calculate_frequency(
             stop_id=stop_id,
             route_id=route_id,
             direction_id=direction,
             start_time=start_time,
             end_time=end_time,
-            day=day
+            day=day,
+            service_date=service_date
         )
 
-    except ValueError as error:
+    except (ValueError, TypeError) as error:
         return jsonify({
             "error": str(error)
         }), 400
@@ -383,27 +366,19 @@ def route_frequency(route):
         "stop_id": stop_id,
         "direction": direction,
         "day": day,
+        "service_date": frequency["service_date"],
 
-        "departure_count":
-            frequency["departure_count"],
+        "departure_count": frequency["departure_count"],
 
         "average_headway_minutes": (
-            round(
-                frequency["average_headway_minutes"],
-                2
-            )
-            if frequency["average_headway_minutes"]
-            is not None
+            round(frequency["average_headway_minutes"], 2)
+            if frequency["average_headway_minutes"] is not None
             else None
         ),
 
         "median_headway_minutes": (
-            round(
-                frequency["median_headway_minutes"],
-                2
-            )
-            if frequency["median_headway_minutes"]
-            is not None
+            round(frequency["median_headway_minutes"], 2)
+            if frequency["median_headway_minutes"] is not None
             else None
         ),
 

@@ -964,6 +964,8 @@ async function calculateFrequency() {
     const day =
         document.getElementById("day").value;
 
+const serviceDate =
+    document.getElementById("service-date").value; 
     const startTime =
         document.getElementById("start-time").value;
 
@@ -977,15 +979,16 @@ if (
     !route ||
     direction === "" ||
     !stop ||
-    !day ||
+    (!day && !serviceDate) ||
     !startTime ||
     !endTime
-) {
+)
+ {
     result.innerHTML = `
         <h2>Frequency Analysis</h2>
         <p>
-            Please select a route, direction, stop,
-            day, start time, and end time.
+           Please select a route, direction, stop, day or service date,
+start time, and end time.
         </p>
     `;
     return;
@@ -1019,16 +1022,18 @@ if (startTime >= endTime) {
 
     try {
 
-        const response =
-            await fetch(
-                `/api/routes/${encodeURIComponent(route)}/frequency` +
-                `?stop_id=${encodeURIComponent(stop)}` +
-                `&day=${encodeURIComponent(day)}` +
-               `&direction=${encodeURIComponent(direction)}` +
-              `&mode=${encodeURIComponent(mode)}` +
-               `&start=${encodeURIComponent(startTime)}:00` +
-                `&end=${encodeURIComponent(endTime)}:00`
-            );
+      const response = await fetch(
+    `/api/routes/${encodeURIComponent(route)}/frequency` +
+    `?stop_id=${encodeURIComponent(stop)}` +
+    `&day=${encodeURIComponent(day)}` +
+    `&direction=${encodeURIComponent(direction)}` +
+    `&mode=${encodeURIComponent(mode)}` +
+    `&start=${encodeURIComponent(startTime)}:00` +
+    `&end=${encodeURIComponent(endTime)}:00` +
+    (serviceDate
+        ? `&date=${encodeURIComponent(serviceDate)}`
+        : "")
+);
 
 
         const data =

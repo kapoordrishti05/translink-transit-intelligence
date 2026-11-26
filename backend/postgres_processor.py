@@ -289,17 +289,22 @@ def time_to_minutes(time_string):
 # PostgreSQL frequency calculation
 # --------------------------------------------------
 
+
 def calculate_frequency(
     stop_id,
     route_id,
     direction_id=None,
     start_time=None,
     end_time=None,
-    day=None
+    day=None,
+    service_date=None
 ):
     """
-    Calculate scheduled frequency directly from PostgreSQL.
+    Calculate scheduled frequency using GTFS calendar
+    and calendar_dates service exceptions.
     """
+
+    from datetime import date
 
     conn = get_connection()
 
@@ -314,8 +319,6 @@ def calculate_frequency(
             FROM stop_times st
             JOIN trips t
                 ON st.trip_id = t.trip_id
-            JOIN calendar c
-                ON t.service_id = c.service_id
             WHERE t.route_id = %s
               AND st.stop_id = %s
         """
@@ -325,108 +328,97 @@ def calculate_frequency(
             str(stop_id).strip()
         ]
 
-        # --------------------------------------------------
-        # Day filter
-        # --------------------------------------------------
+        valid_days = {
+            "monday", "tuesday", "wednesday",
+            "thursday", "friday", "saturday", "sunday"
+        }
 
-        if day is not None:
+        # Specific service date takes priority
+        if service_date:
+
+            selected_date = date.fromisoformat(str(service_date))
+            day = selected_date.strftime("%A").lower()
+
+            query += """
+                AND t.service_id IN (
+
+                    SELECT c.service_id
+                    FROM calendar c
+                    WHERE c.start_date <= %s
+                      AND c.end_date >= %s
+                      AND c.""" + day + """ = 1
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM calendar_dates cd
+                          WHERE cd.service_id = c.service_id
+                            AND cd.date = %s
+                            AND cd.exception_type = 2
+                      )
+
+                    UNION
+
+                    SELECT cd.service_id
+                    FROM calendar_dates cd
+                    WHERE cd.date = %s
+                      AND cd.exception_type = 1
+
+                )
+            """
+
+            params.extend([
+                selected_date,
+                selected_date,
+                selected_date,
+                selected_date
+            ])
+
+        elif day is not None:
 
             day = str(day).lower().strip()
 
-            valid_days = {
-                "monday",
-                "tuesday",
-                "wednesday",
-                "thursday",
-                "friday",
-                "saturday",
-                "sunday"
-            }
-
             if day not in valid_days:
-                raise ValueError(
-                    "Invalid day. Use Monday, Tuesday, Wednesday, "
-                    "Thursday, Friday, Saturday, or Sunday."
-                )
-
-            query += f"""
-                AND c.{day} = 1
-            """
-
-        # --------------------------------------------------
-        # Direction filter
-        # --------------------------------------------------
-
-        if direction_id is not None:
+                raise ValueError("Invalid day selected.")
 
             query += """
-                AND t.direction_id = %s
+                AND t.service_id IN (
+                    SELECT service_id
+                    FROM calendar
+                    WHERE """ + day + """ = 1
+                )
             """
 
+        if direction_id is not None:
+            query += " AND t.direction_id = %s"
             params.append(int(direction_id))
 
-        # --------------------------------------------------
-        # Time filters
-        #
-        # departure_time is TEXT because GTFS can contain
-        # values such as 24:00:30.
-        # PostgreSQL INTERVAL preserves this correctly.
-        # --------------------------------------------------
-
         if start_time is not None:
-
             query += """
                 AND st.departure_time::interval >= %s::interval
             """
-
             params.append(str(start_time))
 
         if end_time is not None:
-
             query += """
                 AND st.departure_time::interval < %s::interval
             """
-
             params.append(str(end_time))
 
-        # --------------------------------------------------
-        # Correct GTFS time ordering
-        # --------------------------------------------------
+        query += " ORDER BY st.departure_time::interval"
 
-        query += """
-            ORDER BY st.departure_time::interval
-        """
-
-        data = pd.read_sql_query(
-            query,
-            conn,
-            params=params
-        )
-
-        # --------------------------------------------------
-        # Calculate frequency
-        # --------------------------------------------------
+        data = pd.read_sql_query(query, conn, params=params)
 
         data["departure_minutes"] = (
-            data["departure_time"]
-            .apply(time_to_minutes)
+            data["departure_time"].apply(time_to_minutes)
         )
 
         if len(data) >= 2:
-
-            data["headway_minutes"] = (
-                data["departure_minutes"].diff()
-            )
-
-            headways = data["headway_minutes"].iloc[1:]
+            headways = data["departure_minutes"].diff().iloc[1:]
 
             average_headway = headways.mean()
             median_headway = headways.median()
             shortest_gap = headways.min()
             longest_gap = headways.max()
-
         else:
-
             average_headway = None
             median_headway = None
             shortest_gap = None
@@ -434,19 +426,13 @@ def calculate_frequency(
 
         return {
             "stop_id": str(stop_id).strip(),
-
             "direction_id": direction_id,
-
+            "service_date": str(service_date) if service_date else None,
             "departure_count": len(data),
-
             "average_headway_minutes": average_headway,
-
             "median_headway_minutes": median_headway,
-
             "shortest_gap_minutes": shortest_gap,
-
             "longest_gap_minutes": longest_gap,
-
             "departures": data[
                 [
                     "trip_id",
