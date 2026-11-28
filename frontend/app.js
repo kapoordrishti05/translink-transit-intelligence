@@ -561,42 +561,32 @@ function calculateHeadways(departures) {
 
 function getServicePeriod(time) {
 
-    const minutes =
-        timeToMinutes(time);
+    const minutes = timeToMinutes(time);
 
-    // Morning Peak: 7:00 AM - 9:00 AM
-    if (
-        minutes >= 7 * 60 &&
-        minutes < 9 * 60
-    ) {
-
-        return "Morning Peak";
-
+    // Early Morning: Before 7:00 AM
+    if (minutes < 7 * 60) {
+        return "Early Morning";
     }
 
-    // Midday / Off-Peak: 9:00 AM - 3:00 PM
-    if (
-        minutes >= 9 * 60 &&
-        minutes < 15 * 60
-    ) {
+    // Morning Peak: 7:00 AM - 9:00 AM
+    if (minutes < 9 * 60) {
+        return "Morning Peak";
+    }
 
+    // Midday Off-Peak: 9:00 AM - 3:00 PM
+    if (minutes < 15 * 60) {
         return "Midday Off-Peak";
-
     }
 
     // Evening Peak: 3:00 PM - 6:00 PM
-    if (
-        minutes >= 15 * 60 &&
-        minutes < 18 * 60
-    ) {
-
+    if (minutes < 18 * 60) {
         return "Evening Peak";
-
     }
 
-    // Evening / Off-Peak
+    // Evening Off-Peak: 6:00 PM onward
     return "Evening Off-Peak";
 }
+
 // ==================================================
 // Analyze Service Periods
 // ==================================================
@@ -604,36 +594,30 @@ function getServicePeriod(time) {
 function analyzeServicePeriods(departures) {
 
     const periods = {
+        "Early Morning": [],
         "Morning Peak": [],
         "Midday Off-Peak": [],
         "Evening Peak": [],
         "Evening Off-Peak": []
     };
 
-
     // Group departures into service periods
-
     departures.forEach(time => {
 
-        const period =
-            getServicePeriod(time);
+        const period = getServicePeriod(time);
 
         periods[period].push(time);
 
     });
 
-
     const analysis = {};
 
-
     // Calculate statistics for each period
-
     Object.entries(periods).forEach(
         ([periodName, periodDepartures]) => {
 
             const periodHeadways =
                 calculateHeadways(periodDepartures);
-
 
             let averageHeadway = null;
 
@@ -647,23 +631,18 @@ function analyzeServicePeriods(departures) {
                     );
 
                 averageHeadway =
-                    totalHeadway /
-                    periodHeadways.length;
+                    totalHeadway / periodHeadways.length;
 
             }
 
-
             // Calculate service intensity
             // Number of departures per hour
-
             let serviceIntensity = 0;
 
             if (periodDepartures.length > 1) {
 
                 const firstDeparture =
-                    timeToMinutes(
-                        periodDepartures[0]
-                    );
+                    timeToMinutes(periodDepartures[0]);
 
                 const lastDeparture =
                     timeToMinutes(
@@ -675,7 +654,6 @@ function analyzeServicePeriods(departures) {
                 const durationHours =
                     (lastDeparture - firstDeparture) / 60;
 
-
                 if (durationHours > 0) {
 
                     serviceIntensity =
@@ -686,26 +664,22 @@ function analyzeServicePeriods(departures) {
 
             }
 
-
             analysis[periodName] = {
 
-                departureCount:
-                    periodDepartures.length,
+                departureCount: periodDepartures.length,
 
-                averageHeadway:
-                    averageHeadway,
+                averageHeadway: averageHeadway,
 
-                serviceIntensity:
-                    serviceIntensity
+                serviceIntensity: serviceIntensity
 
             };
 
         }
     );
 
-
     return analysis;
 }
+
 // ==================================================
 // ==================================================
 // Calculate Headway Statistics
@@ -872,33 +846,40 @@ function drawHeadwayChart(departures, headways) {
 
 function displayServicePeriodAnalysis(analysis) {
 
-    const periods = {
+    
+const periods = {
 
-        "Morning Peak": {
-            departures: "morning-peak-departures",
-            headway: "morning-peak-headway",
-            intensity: "morning-peak-intensity"
-        },
+    "Early Morning": {
+        departures: "early-morning-departures",
+        headway: "early-morning-headway",
+        intensity: "early-morning-intensity"
+    },
 
-        "Midday Off-Peak": {
-            departures: "midday-off-peak-departures",
-            headway: "midday-off-peak-headway",
-            intensity: "midday-off-peak-intensity"
-        },
+    "Morning Peak": {
+        departures: "morning-peak-departures",
+        headway: "morning-peak-headway",
+        intensity: "morning-peak-intensity"
+    },
 
-        "Evening Peak": {
-            departures: "evening-peak-departures",
-            headway: "evening-peak-headway",
-            intensity: "evening-peak-intensity"
-        },
+    "Midday Off-Peak": {
+        departures: "midday-off-peak-departures",
+        headway: "midday-off-peak-headway",
+        intensity: "midday-off-peak-intensity"
+    },
 
-        "Evening Off-Peak": {
-            departures: "evening-off-peak-departures",
-            headway: "evening-off-peak-headway",
-            intensity: "evening-off-peak-intensity"
-        }
+    "Evening Peak": {
+        departures: "evening-peak-departures",
+        headway: "evening-peak-headway",
+        intensity: "evening-peak-intensity"
+    },
 
-    };
+    "Evening Off-Peak": {
+        departures: "evening-off-peak-departures",
+        headway: "evening-off-peak-headway",
+        intensity: "evening-off-peak-intensity"
+    }
+
+};
 
 
     Object.entries(periods).forEach(
@@ -913,34 +894,33 @@ function displayServicePeriodAnalysis(analysis) {
             }
 
 
-            // Number of departures
+const departuresElement =
+    document.getElementById(elementIds.departures);
 
-            document.getElementById(
-                elementIds.departures
-            ).textContent =
-                data.departureCount;
+const headwayElement =
+    document.getElementById(elementIds.headway);
 
+const intensityElement =
+    document.getElementById(elementIds.intensity);
 
-            // Average headway
+if (!departuresElement || !headwayElement || !intensityElement) {
+    console.warn(`Missing HTML elements for ${periodName}`);
+    return;
+}
 
-document.getElementById(
-    elementIds.headway
-).textContent =
+departuresElement.textContent =
+    data.departureCount;
+
+headwayElement.textContent =
     data.departureCount > 0 && data.averageHeadway !== null
         ? data.averageHeadway.toFixed(2)
         : "No scheduled service";
 
-
-// Service intensity
-
-document.getElementById(
-    elementIds.intensity
-).textContent =
+intensityElement.textContent =
     data.departureCount > 0 && data.serviceIntensity > 0
         ? data.serviceIntensity.toFixed(2)
         : "No scheduled service";
-
-}
+        }
     );
 }
 // ==================================================
