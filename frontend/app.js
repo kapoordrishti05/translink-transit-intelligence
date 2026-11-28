@@ -1067,8 +1067,7 @@ const headwayStatistics =
 // Analyze peak and off-peak service periods
 
 const servicePeriodAnalysis =
-    analyzeServicePeriods(data.departures);
-
+    analyzeServicePeriods(data.full_day_departures);
 console.log(
     "Service Period Analysis:",
     servicePeriodAnalysis
@@ -1076,30 +1075,22 @@ console.log(
 displayServicePeriodAnalysis(
     servicePeriodAnalysis
 );
+      // Check for long service gaps
 
-// Check for long service gaps
+let longGapWarning = "";
 
-        let longGapWarning = "";
-
-        if (
-            headwayStatistics.longest !== null &&
-            headwayStatistics.longest >= 20
-        ) {
-
-            longGapWarning = `
-
-                <div class="long-gap-warning">
-
-                    ⚠ Long service gap detected:
-                    ${headwayStatistics.longest} minutes
-                    between departures.
-
-                </div>
-
-            `;
-
-        }
-
+if (
+    headwayStatistics.longest !== null &&
+    headwayStatistics.longest >= 30
+) {
+    longGapWarning = `
+        <div class="long-gap-warning">
+            ⚠ Long service gap detected:
+            ${headwayStatistics.longest} minutes
+            between departures.
+        </div>
+    `;
+}
         // Display results
 
         result.innerHTML = `

@@ -338,9 +338,8 @@ def route_frequency(route):
                 f"route {route} direction {direction}"
             )
         }), 400
-
     try:
-
+        # Calculate frequency for the selected time range
         frequency = calculate_frequency(
             stop_id=stop_id,
             route_id=route_id,
@@ -351,14 +350,28 @@ def route_frequency(route):
             service_date=service_date
         )
 
+        # Calculate departures for the entire service day
+        full_day_frequency = calculate_frequency(
+            stop_id=stop_id,
+            route_id=route_id,
+            direction_id=direction,
+            start_time=None,
+            end_time=None,
+            day=day,
+            service_date=service_date
+        )
+
     except (ValueError, TypeError) as error:
-        return jsonify({
-            "error": str(error)
-        }), 400
+        return jsonify({"error": str(error)}), 400
 
     departures = [
         departure["departure_time"].strip()
         for departure in frequency["departures"]
+    ]
+
+    full_day_departures = [
+        departure["departure_time"].strip()
+        for departure in full_day_frequency["departures"]
     ]
 
     return jsonify({
@@ -382,10 +395,9 @@ def route_frequency(route):
             else None
         ),
 
-        "departures": departures
+        "departures": departures,
+        "full_day_departures": full_day_departures
     })
-
-
 # # --------------------------------------------------
 # Get information for a specific stop
 # --------------------------------------------------
