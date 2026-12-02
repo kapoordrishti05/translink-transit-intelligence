@@ -1,286 +1,396 @@
-\# TransLink Transit Intelligence Dashboard
+# TransLink Transit Intelligence Dashboard
 
 **Individual Continuation Project · INFO 4190 · Kwantlen Polytechnic University**
 
-A GTFS-based transit intelligence dashboard that analyzes scheduled TransLink service and presents route, stop, frequency, headway, and peak/off-peak service information through an interactive web dashboard.
+A GTFS-based transit intelligence dashboard that analyzes scheduled TransLink service and presents route, stop, frequency, headway, and peak/off-peak service information through an interactive web application.
 
----
+## 1. Project Overview
 
-## Overview
+The TransLink Transit Intelligence Dashboard processes scheduled transit data from TransLink's General Transit Feed Specification (GTFS) dataset. It allows users to select a route, direction, stop, day, and time range to examine scheduled service frequency and headway patterns.
 
-The project transforms scheduled GTFS transit data into an interactive transit analysis system.
-
-The implementation uses:
-
-- **PostgreSQL** for GTFS data storage
-- **Python** and **psycopg2** for database processing
-- **Flask** for the REST API
-- **HTML/CSS/JavaScript** for the dashboard
-- **Chart.js** for data visualization
+The project combines a PostgreSQL database, Python data processing, a Flask REST API, and an interactive JavaScript dashboard.
 
 The primary demonstration route is **Route 401 — Brighouse Station/One Road**.
 
----
+## 2. Technologies Used
 
-## System Architecture
+| Technology | Purpose |
+|---|---|
+| Python | Backend processing and GTFS data handling |
+| Flask | REST API and web application |
+| Pandas | Data loading and processing |
+| PostgreSQL | GTFS data storage |
+| psycopg2 | Python-to-PostgreSQL connection |
+| HTML | Dashboard structure |
+| CSS | Dashboard styling and responsive layout |
+| JavaScript | User interactions and analysis |
+| Chart.js | Data visualization |
+| Git and GitHub | Version control and project hosting |
+| GitHub Actions | Scheduled GTFS update automation |
+| Gunicorn | Production application server |
+
+Python dependencies are listed in `requirements.txt`.
+
+## 3. System Architecture
+
+The system follows this data-processing workflow:
 
 ```text
-GTFS Data
-    ↓
+TransLink Static GTFS Feed
+          |
+          v
+GitHub Actions Scheduled Workflow
+          |
+          v
+GTFS Download and Validation
+          |
+          v
+Python GTFS Importer
+          |
+          v
 PostgreSQL Database
-    ↓
-Python / PostgreSQL Processing
-    ↓
+          |
+          v
 Flask REST API
-    ↓
-JavaScript Dashboard
-    ↓
-Transit Frequency & Headway Analysis
+          |
+          v
+JavaScript Frontend
+          |
+          v
+Frequency, Headway and Service Analysis
+          |
+          v
+Dashboard Visualizations
 ```
 
----
+The automated update process checks the latest GTFS feed and uses a SHA-256 hash to identify whether the feed has changed. When a new feed is detected, the importer loads the data into PostgreSQL. If the feed is unchanged, the database import is skipped.
 
-## Dashboard Features
+The Flask backend retrieves information from PostgreSQL and provides it to the frontend through REST API endpoints. JavaScript processes and displays the results.
 
-The dashboard allows users to select:
+## 4. Dashboard Features
+
+Users can select:
 
 - Transit mode
 - Route
 - Direction
 - Stop
-- Day of week
+- Day of the week
+- Optional specific service date
 - Start time
 - End time
 
-The system then calculates:
+The dashboard provides:
 
 - Scheduled departure count
 - Average headway
 - Median headway
-- Shortest gap
-- Longest gap
-- Departure times
-- Individual headways
-- Long service gaps
-- Service intensity
-- Peak vs. off-peak performance
+- Shortest gap between departures
+- Longest gap between departures
+- Individual departure times
+- Individual headway intervals
+- Long service-gap warnings
+- Service intensity in buses per hour
+- Peak and off-peak service-period summaries
+- Route information, including stop and trip counts
 
----
+The dashboard also displays the GTFS feed version and service period, along with a scheduled-service disclaimer.
 
-## Peak and Off-Peak Analysis
+## 5. Peak and Off-Peak Analysis
 
-Scheduled service is divided into four service periods:
+The dashboard categorizes scheduled departures into five service periods:
 
-1. **Morning Peak**
-2. **Midday Off-Peak**
-3. **Evening Peak**
-4. **Evening Off-Peak**
+1. **Early Morning:** Before 7:00 AM
+2. **Morning Peak:** 7:00 AM–9:00 AM
+3. **Midday Off-Peak:** 9:00 AM–3:00 PM
+4. **Evening Peak:** 3:00 PM–6:00 PM
+5. **Evening Off-Peak:** 6:00 PM onward
 
-Each period provides departure counts, average headway, and service intensity in buses per hour.
+For each period, the dashboard calculates:
 
----
+- Number of scheduled departures
+- Average headway
+- Service intensity in buses per hour
 
-## Database
+The service-period analysis uses the full-day departure data returned by the backend. It is therefore separate from the selected time-range summary.
 
-The PostgreSQL database contains GTFS tables including:
+## 6. Database Design
 
-- `routes`
-- `stops`
-- `trips`
-- `calendar`
-- `stop_times`
+The PostgreSQL database stores the GTFS information in six main tables:
 
-The `stop_times` table contains approximately **1.85 million records**.
+| Table | Purpose |
+|---|---|
+| `routes` | Route identifiers, names and transit types |
+| `trips` | Trips associated with routes and service IDs |
+| `stops` | Stop names, identifiers and location information |
+| `stop_times` | Scheduled arrival and departure times |
+| `calendar` | Regular weekly service schedules |
+| `calendar_dates` | Service exceptions for specific dates |
 
-GTFS schedule times are stored as text because GTFS allows times beyond `24:00:00`.
+The `stop_times` table contains the scheduled stop-level information used for frequency and headway calculations.
 
----
+GTFS time values are handled with support for times beyond `24:00:00`, which can represent service continuing after midnight.
 
-## Flask API
+Database credentials are configured through environment variables rather than being hardcoded in the application.
 
-The backend provides REST endpoints for:
+## 7. Flask REST API
 
-- Route information
-- Route directions
-- Route stops
-- Route summaries
-- Frequency analysis
-- Stop information
+The Flask backend provides endpoints for route, direction, stop, summary, feed-information and frequency data.
 
-Example endpoints:
-
-```text
-/api/routes/401/summary
-/api/routes/401/stops?direction=0
-/api/routes/401/frequency
-```
-
----
-
-## Testing and Validation
-
-The implementation was tested using Route 401 and **Steveston Exchange @ Bay 2**.
-
-### Normal Service
-
-The dashboard successfully calculated scheduled departures, headways, and peak/off-peak service performance.
-
-### No Service
-
-A time range containing no scheduled departures correctly returned:
-
-- 0 departures
-- N/A headway statistics
-- No false long-gap warning
-- No scheduled service for all service periods
-
-### Single Departure
-
-A time range containing one departure correctly avoided calculating an individual headway.
-
-### Multiple Departures
-
-Multiple departures correctly produced average, median, shortest, and longest headways.
-
-### Long Service Gap
-
-The dashboard successfully detected a **32-minute scheduled gap**:
+Main endpoints include:
 
 ```text
-3:24 PM → 3:56 PM
+GET /api/feed-info
+
+GET /api/routes
+
+GET /api/routes/<route>/directions
+
+GET /api/routes/<route>/stops?direction=<direction>
+
+GET /api/routes/<route>/summary
+
+GET /api/routes/<route>/frequency
+
+GET /api/stops/<stop_id>
 ```
 
-and displayed the long-service-gap warning.
+The frequency endpoint receives the selected stop, day, direction, mode, time range and optional service date. It retrieves the relevant scheduled departures from PostgreSQL and returns the analysis data as JSON.
 
----
+The frontend uses these API responses to display the selected route's results.
 
-## Demonstration Results
+## 8. GTFS Update Automation
 
-Example Route 401 analysis:
+The project includes a GitHub Actions workflow named **Weekly TransLink GTFS Update**.
 
-```text
-Route: 401 - Brighouse Station/One Road
-Direction: 401 Brighouse Station
-Stop: Steveston Exchange @ Bay 2
-Day: Monday
-Time Range: 7:00 AM – 8:00 PM
-```
+The workflow is configured to:
 
-Results:
+1. Run automatically every Sunday.
+2. Allow manual execution through GitHub Actions.
+3. Check out the project repository.
+4. Restore the previous GTFS feed hash cache.
+5. Set up Python 3.11.
+6. Install the dependencies from `requirements.txt`.
+7. Run `backend.update_gtfs`.
+8. Save the updated feed hash after a successful run.
 
-```text
-Departures:       50
-Average Headway:  15.53 minutes
-Median Headway:   15.0 minutes
-Shortest Gap:     12 minutes
-Longest Gap:      32 minutes
-```
+The update script checks whether the downloaded GTFS feed has changed. If a new feed is available, it triggers the importer to update PostgreSQL.
 
-Peak/off-peak results:
+A scheduled GitHub Actions execution was verified successfully: workflow run #3 completed with a successful status in 48 seconds.
 
-```text
-Morning Peak:        8 departures
-Midday Off-Peak:    24 departures
-Evening Peak:       11 departures
-Evening Off-Peak:    7 departures
-```
+## 9. Demonstration Results
 
----
+The following examples were obtained from the dashboard during Route 401 testing.
 
-## Data Source
+### Example A: Direction 0 — Morning
 
-The project uses TransLink Open Data GTFS scheduled transit data.
+**Configuration**
 
-Feed version:
+- Route: 401 — Brighouse Station/One Road
+- Direction: 0 — 401 Brighouse Station
+- Stop: Steveston Exchange @ Bay 2
+- Day: Monday
+- Time range: 7:00 AM–9:00 AM
 
-```text
-26APR_20260508
-```
+**Results**
 
-Service period:
+| Metric | Result |
+|---|---:|
+| Scheduled departures | 8 |
+| Average headway | 14.57 minutes |
+| Median headway | 15 minutes |
+| Shortest gap | 10 minutes |
+| Longest gap | 17 minutes |
 
-```text
-April 20, 2026 – June 7, 2026
-```
+### Example B: Direction 1 — Morning
 
----
+**Configuration**
 
-## Data Limitations
+- Route: 401
+- Direction: 1 — 401 One Road
+- Stop: Southbound Buswell St @ Cook Rd
+- Day: Monday
+- Time range: 7:00 AM–9:00 AM
 
-This dashboard analyzes **scheduled GTFS service**.
+**Results**
 
-It does not provide:
+| Metric | Result |
+|---|---:|
+| Scheduled departures | 8 |
+| Average headway | 15.29 minutes |
+| Median headway | 15 minutes |
+| Shortest gap | 14 minutes |
+| Longest gap | 17 minutes |
+
+### Example C: Direction 1 — Evening
+
+**Configuration**
+
+- Route: 401
+- Direction: 1 — 401 One Road
+- Stop: Southbound Buswell St @ Cook Rd
+- Day: Monday
+- Time range: 5:00 PM–7:00 PM
+
+**Results**
+
+| Metric | Result |
+|---|---:|
+| Scheduled departures | 8 |
+| Average headway | 15.29 minutes |
+| Median headway | 15 minutes |
+| Shortest gap | 15 minutes |
+| Longest gap | 16 minutes |
+
+The morning and evening examples for Direction 1 show the same average scheduled headway at the selected stop. The evening intervals in this example are slightly more consistent.
+
+These are scheduled-service examples, not measurements of actual vehicle performance.
+
+## 10. Testing and Validation
+
+The dashboard has been exercised using Route 401, including morning and evening time ranges and both directions.
+
+The demonstrated calculations include:
+
+- Counting scheduled departures within a selected time range.
+- Calculating average and median headways.
+- Identifying shortest and longest departure intervals.
+- Displaying departure times and individual intervals.
+- Analyzing service periods using full-day departure data.
+- Displaying scheduled-service information and feed details.
+
+Additional edge cases to validate and document include:
+
+- A time range with no scheduled departures.
+- A time range with only one scheduled departure.
+- Multiple departures with different headway intervals.
+- A long interval between scheduled departures.
+- Invalid or incomplete user selections.
+
+Only test cases that have been executed and verified should be reported as successfully passed.
+
+## 11. Data Source and Current Feed
+
+The project uses TransLink Open Data's static GTFS scheduled transit feed.
+
+**Current dashboard feed information**
+
+| Field | Value |
+|---|---|
+| Feed version | `26SEP_20261120` |
+| Service period start | September 7, 2026 |
+| Service period end | January 3, 2027 |
+| Data type | Static scheduled GTFS |
+
+The dashboard displays the feed version and service period so users can understand which schedule dataset is being analyzed.
+
+## 12. Data Limitations
+
+This project analyzes scheduled GTFS information. It does not provide:
 
 - Real-time vehicle locations
 - Real-time delays
-- Ridership
+- Actual vehicle arrival performance
+- Ridership information
 - Passenger demand
-- Crowding
-- Actual vehicle performance
+- Passenger crowding
 
-Therefore, dashboard results represent **planned scheduled service**, not real-time transit conditions.
+The results represent planned scheduled service rather than real-time transit conditions.
 
----
-
-## Project Structure
+## 13. Project Structure
 
 ```text
 translink-transit-intelligence/
+│
+├── .github/
+│   └── workflows/
+│       └── update-gtfs.yml
+│
+├── Design Docs/
+│
+├── Tests_Run_on_Data/
 │
 ├── backend/
 │   ├── app.py
 │   ├── db.py
 │   ├── gtfs_processor.py
+│   ├── gtfs_importer.py
 │   ├── postgres_processor.py
+│   ├── update_gtfs.py
 │   └── test_gtfs.py
 │
 ├── frontend/
-│   ├── app.js
 │   ├── index.html
+│   ├── app.js
 │   └── style.css
 │
 ├── .gitignore
-└── README.md
+├── README.md
+└── requirements.txt
 ```
 
----
+## 14. Running the Project Locally
 
-## Running the Project
+### Prerequisites
 
-From the project directory:
+- Python installed
+- PostgreSQL installed and running
+- The project database and GTFS tables configured
+- Required environment variables configured
+
+### Install dependencies
+
+From the project root directory:
 
 ```cmd
-py -m py_compile backend\app.py
+py -m pip install -r requirements.txt
+```
+
+### Configure database access
+
+The backend supports a `DATABASE_URL` environment variable. Alternatively, it can use individual database settings:
+
+```text
+DB_HOST
+DB_PORT
+DB_NAME
+DB_USER
+DB_PASSWORD
+```
+
+Keep database credentials private and do not commit `.env` files or database passwords to GitHub.
+
+### Start the Flask application
+
+From the project root directory:
+
+```cmd
 py backend\app.py
 ```
 
-Then open:
+Open the dashboard in a browser:
 
 ```text
 http://127.0.0.1:5000
 ```
 
-The PostgreSQL database must be running and configured before starting the Flask application.
+The PostgreSQL database must be accessible before using the dashboard.
 
----
+## 15. Project Status
 
-## Project Status
+The project includes the following implemented components:
 
-**Implementation and validation completed.**
-
-Completed components include:
-
-- GTFS data integration
+- GTFS data download and validation
 - PostgreSQL database integration
-- Python database processing
+- Python GTFS processing
+- Automated GTFS import workflow
 - Flask REST API
-- Interactive transit dashboard
-- Frequency analysis
-- Headway analysis
-- Peak/off-peak analysis
-- Long-gap detection
-- Edge-case testing
-- Final validation
-- Git version control
+- Interactive JavaScript dashboard
+- Route, direction and stop selection
+- Frequency and headway calculations
+- Peak and off-peak service analysis
+- Long service-gap detection
+- Chart.js visualization
+- GitHub version control
 
-The project is ready for demonstration and technical progress evaluation.
+The dashboard is prepared for demonstration and technical evaluation. Testing claims and final documentation should reflect the actual executed results.
