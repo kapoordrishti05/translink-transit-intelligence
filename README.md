@@ -8,7 +8,7 @@ A GTFS-based transit intelligence dashboard that analyzes scheduled TransLink se
 
 The TransLink Transit Intelligence Dashboard processes scheduled transit data from TransLink's General Transit Feed Specification (GTFS) dataset. It allows users to select a route, direction, stop, day, and time range to examine scheduled service frequency and headway patterns.
 
-The project combines a PostgreSQL database, Python data processing, a Flask REST API, and an interactive JavaScript dashboard.
+The project combines PostgreSQL database storage, Python data processing, a Flask REST API, and an interactive JavaScript dashboard.
 
 The primary demonstration route is **Route 401 — Brighouse Station/One Road**.
 
@@ -21,6 +21,7 @@ The primary demonstration route is **Route 401 — Brighouse Station/One Road**.
 | Pandas | Data loading and processing |
 | PostgreSQL | GTFS data storage |
 | psycopg2 | Python-to-PostgreSQL connection |
+| python-dotenv | Environment variable management |
 | HTML | Dashboard structure |
 | CSS | Dashboard styling and responsive layout |
 | JavaScript | User interactions and analysis |
@@ -63,7 +64,9 @@ Frequency, Headway and Service Analysis
 Dashboard Visualizations
 ```
 
-The automated update process checks the latest GTFS feed and uses a SHA-256 hash to identify whether the feed has changed. When a new feed is detected, the importer loads the data into PostgreSQL. If the feed is unchanged, the database import is skipped.
+The automated update process checks the latest GTFS feed and uses a SHA-256 hash to identify whether the feed has changed.
+
+When a new feed is detected, the importer loads the data into PostgreSQL. If the feed is unchanged, the database import is skipped.
 
 The Flask backend retrieves information from PostgreSQL and provides it to the frontend through REST API endpoints. JavaScript processes and displays the results.
 
@@ -112,7 +115,7 @@ For each period, the dashboard calculates:
 - Average headway
 - Service intensity in buses per hour
 
-The service-period analysis uses the full-day departure data returned by the backend. It is therefore separate from the selected time-range summary.
+The service-period analysis uses full-day departure data returned by the backend. It is therefore separate from the selected time-range summary.
 
 ## 6. Database Design
 
@@ -127,7 +130,7 @@ The PostgreSQL database stores the GTFS information in six main tables:
 | `calendar` | Regular weekly service schedules |
 | `calendar_dates` | Service exceptions for specific dates |
 
-The `stop_times` table contains the scheduled stop-level information used for frequency and headway calculations.
+The `stop_times` table contains approximately **1.85 million records**.
 
 GTFS time values are handled with support for times beyond `24:00:00`, which can represent service continuing after midnight.
 
@@ -170,13 +173,13 @@ The workflow is configured to:
 3. Check out the project repository.
 4. Restore the previous GTFS feed hash cache.
 5. Set up Python 3.11.
-6. Install the dependencies from `requirements.txt`.
+6. Install dependencies from `requirements.txt`.
 7. Run `backend.update_gtfs`.
 8. Save the updated feed hash after a successful run.
 
 The update script checks whether the downloaded GTFS feed has changed. If a new feed is available, it triggers the importer to update PostgreSQL.
 
-A scheduled GitHub Actions execution was verified successfully: workflow run #3 completed with a successful status in 48 seconds.
+A GitHub Actions execution was verified successfully: workflow run #3 completed with a successful status in 48 seconds.
 
 ## 9. Demonstration Results
 
@@ -335,7 +338,7 @@ translink-transit-intelligence/
 
 - Python installed
 - PostgreSQL installed and running
-- The project database and GTFS tables configured
+- Project database and GTFS tables configured
 - Required environment variables configured
 
 ### Install dependencies
