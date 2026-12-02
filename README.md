@@ -396,4 +396,4 @@ The project includes the following implemented components:
 - Chart.js visualization
 - GitHub version control
 
-The dashboard is prepared for demonstration and technical evaluation. Testing claims and final documentation should reflect the actual executed results.
+The dashboard is mainly prepared for demonstration and technical evaluation. Testing claims and final documentation should reflect the actual executed results.
